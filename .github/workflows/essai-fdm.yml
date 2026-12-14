@@ -6,4 +6,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q pdfplumber pypdf cryptography
-      - run: python outils/fdm.py "${{ github.event.inputs.url }}" > out.json; python -c "import json;d=json.load(open('out.json'));[print(t['side'],p) for t in d['teams'] for p in t['players']];print(len(d['events']));print(d['events'][:3]);print(d['events'][-3:]);print(sorted(set(e['action'] for e in d['events'])));print(d['mi_temps'])"
+      - run: python outils/fdm.py "${{ github.event.inputs.url }}" | base64 -w0
