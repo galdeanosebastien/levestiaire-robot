@@ -1,0 +1,36 @@
+# Robot du Vestiaire : 1) demande à l'app de relire la FFHB, 2) lit les feuilles de match PDF des matchs du PCHB
+# (stats détaillées et déroulé du match) et les envoie à l'app, qui les vérifie avant de les enregistrer.
+import json, sys, time, urllib.request
+sys.path.insert(0, 'outils')
+from fdm import read
+
+APP = 'https://www.levestiairepchb.fr/cron.php'
+
+def call(url, data=None, timeout=170):
+    body = json.dumps(data).encode() if data is not None else None
+    req = urllib.request.Request(url, data=body, headers={'Content-Type': 'application/json', 'User-Agent': 'levestiaire-robot'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode() or '{}')
+
+ok = True
+for i in range(3):
+    try:
+        print('Synchro FFHB :', json.dumps(call(APP), ensure_ascii=False)); break
+    except Exception as e:
+        print('Synchro, essai', i + 1, ':', e); time.sleep(20)
+else:
+    ok = False
+
+try:
+    todo = call(APP + '?fdm=todo').get('todo', [])
+except Exception as e:
+    print('Liste des feuilles impossible :', e); todo = []; ok = False
+print(len(todo), 'feuille(s) de match à lire')
+for t in todo:
+    try:
+        data = read(t['url'])
+        r = call(APP + '?fdm=push', {'id': t['id'], 'stamp': t['stamp'], 'data': data})
+        print(t['url'], '→', json.dumps(r, ensure_ascii=False))
+    except Exception as e:
+        print(t['url'], '→ erreur :', e); ok = False
+sys.exit(0 if ok else 1)

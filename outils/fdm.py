@@ -15,6 +15,8 @@ def lines_of(page):
 def parse_players(page):
     teams, cur, cols = [], None, None
     for ws in lines_of(page):
+        ws = [w for w in ws if w['x0'] >= 60]  # la marge gauche contient du texte vertical (nom du club)
+        if not ws: continue
         txt = ' '.join(w['text'] for w in ws)
         # le premier tableau est l'équipe qui reçoit, le second l'équipe visiteuse
         if 'Licence' in txt and 'Buts' in txt:

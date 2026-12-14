@@ -1,4 +1,4 @@
-# Met à jour Le Vestiaire du PCHB (calendrier, résultats, feuilles de match) depuis la FFHB.
+# Met à jour Le Vestiaire du PCHB : calendrier, résultats, puis feuilles de match (stats et déroulé) depuis la FFHB.
 # Le week-end : toutes les heures de 10h à 21h (heure de Paris). En semaine : une fois à 8h.
 # GitHub ne connaît que l'heure UTC : on lance un peu plus souvent et on vérifie l'heure de Paris avant d'appeler l'app.
 name: Mise à jour FFHB
@@ -10,18 +10,22 @@ on:
 jobs:
   maj:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - name: Appeler l'app
+      - name: Créneau horaire
+        id: h
         run: |
-          H=$(TZ=Europe/Paris date +%-H); J=$(TZ=Europe/Paris date +%u)
+          H=$(TZ=Europe/Paris date +%-H); J=$(TZ=Europe/Paris date +%u); GO=oui
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            if [ "$J" -ge 6 ]; then [ "$H" -ge 10 ] && [ "$H" -le 21 ] || { echo "Hors créneau ($H h)"; exit 0; }
-            else [ "$H" -eq 8 ] || { echo "Hors créneau ($H h)"; exit 0; }; fi
+            if [ "$J" -ge 6 ]; then { [ "$H" -ge 10 ] && [ "$H" -le 21 ]; } || GO=non
+            else [ "$H" -eq 8 ] || GO=non; fi
           fi
-          for i in 1 2 3; do
-            R=$(curl -s -m 170 -w "\n%{http_code}" https://www.levestiairepchb.fr/cron.php) && C=$(echo "$R" | tail -1) && echo "$R" | head -1
-            [ "$C" = "200" ] && exit 0
-            sleep 30
-          done
-          echo "L'app n'a pas répondu correctement"; exit 1
+          echo "Heure de Paris : $H h, on y va : $GO"; echo "go=$GO" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.h.outputs.go == 'oui'
+      - name: Outils
+        if: steps.h.outputs.go == 'oui'
+        run: pip install -q pdfplumber pypdf cryptography
+      - name: Mise à jour
+        if: steps.h.outputs.go == 'oui'
+        run: python outils/robot.py
