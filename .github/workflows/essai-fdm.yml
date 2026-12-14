@@ -5,5 +5,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install -q pypdf cryptography
-      - run: python outils/fdm_texte.py "${{ github.event.inputs.url }}"
+      - run: pip install -q pdfplumber
+      - run: python outils/fdm.py "${{ github.event.inputs.url }}" 1 | head -c 20000

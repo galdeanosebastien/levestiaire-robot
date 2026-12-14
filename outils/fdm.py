@@ -1,0 +1,80 @@
+# Lit une feuille de match FFHB (PDF) : joueurs (buts, 7 m, tirs, arrêts, avertissements, 2 min, disqualif.) et déroulé du match.
+import io, re, json, sys, urllib.request
+import pdfplumber
+
+COLS = ['buts', 'sept_m', 'tirs', 'arrets', 'av', 'deux_min', 'dis']
+HEAD = {'Buts': 'buts', '7m': 'sept_m', 'Tirs': 'tirs', 'Arrets': 'arrets', 'Av.': 'av', "2'": 'deux_min', 'Dis': 'dis'}
+
+def lines_of(page):
+    rows = {}
+    for w in page.extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5):
+        rows.setdefault(round(w['top'] / 3), []).append(w)
+    return [sorted(v, key=lambda w: w['x0']) for k, v in sorted(rows.items())]
+
+def parse_players(page):
+    teams, cur, cols = [], None, None
+    for ws in lines_of(page):
+        txt = ' '.join(w['text'] for w in ws)
+        if txt.startswith('Club recevant') or txt.startswith('Club visiteur'):
+            cur = {'side': 'home' if 'recevant' in txt else 'away', 'players': []}
+            teams.append(cur); continue
+        if cur and 'Licence' in txt and 'Buts' in txt:
+            cols = {HEAD[w['text']]: (w['x0'] + w['x1']) / 2 for w in ws if w['text'] in HEAD}
+            continue
+        if not cur or not cols: continue
+        lic = next((i for i, w in enumerate(ws) if re.fullmatch(r'\d{13}', w['text'])), None)
+        if lic is None: continue
+        head = [w['text'] for w in ws[:lic]]
+        capt = bool(head) and head[0] == 'X'
+        if capt: head = head[1:]
+        if not head or not head[0].isdigit(): continue
+        num = int(head[0]); names = ' '.join(head[1:])
+        names = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', names).strip()
+        parts = names.split(' ')
+        nom = ' '.join(p for p in parts if p.isupper() or p in ('-',))
+        prenom = ' '.join(p for p in parts if not p.isupper())
+        stats = {c: None for c in COLS}
+        for w in ws[lic + 1:]:
+            x = (w['x0'] + w['x1']) / 2
+            c = min(cols, key=lambda k: abs(cols[k] - x))
+            if abs(cols[c] - x) > 14: continue
+            v = w['text']
+            stats[c] = 1 if v == 'X' else (int(v) if v.isdigit() else None)
+        cur['players'].append({'numero': num, 'nom': nom, 'prenom': prenom, 'capitaine': capt, **stats})
+    return teams
+
+def parse_events(text):
+    ev, period, last = [], 0, None
+    lines = [l.strip() for l in text.split('\n')]
+    for i, l in enumerate(lines):
+        m = re.match(r'PERIODE\s+(\d)', l)
+        if m: period = int(m.group(1)); continue
+        m = re.match(r'^(\d{1,3}):(\d{2})\s+(\d+)\s*-\s*(\d+)$', l)
+        if m and period:
+            last = {'periode': period, 't': int(m.group(1)) * 60 + int(m.group(2)), 'home': int(m.group(3)), 'away': int(m.group(4)), 'action': '', 'joueur': ''}
+            ev.append(last); continue
+        if last is not None and l and not last['action']:
+            a = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', l)
+            for k in ('Temps mort', 'Avertissement', 'Disqualification', '2 minutes', '2 Minutes', 'But 7m', 'Tir 7m', 'Arrêt 7m', 'But', 'Tir', 'Arrêt', 'Carton'):
+                if a.startswith(k):
+                    last['action'] = k.lower(); last['joueur'] = a[len(k):].strip(); break
+            else:
+                last['action'] = a
+    return ev
+
+def read(url):
+    data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40).read()
+    with pdfplumber.open(io.BytesIO(data), password='') as pdf:
+        teams = parse_players(pdf.pages[0])
+        text = '\n'.join((p.extract_text() or '') for p in pdf.pages[1:])
+    ev = parse_events(text)
+    # temps depuis le début du match (la 2e période peut repartir de 0)
+    p1 = [e['t'] for e in ev if e['periode'] == 1]
+    p2 = [e['t'] for e in ev if e['periode'] == 2]
+    off = 0
+    if p1 and p2 and min(p2) < max(p1): off = max(25 * 60, ((max(p1) + 59) // 60) * 60)
+    for e in ev: e['t_match'] = e['t'] + (off if e['periode'] == 2 else 0)
+    return {'teams': teams, 'events': ev, 'mi_temps': off or (25 * 60)}
+
+if __name__ == '__main__':
+    print(json.dumps(read(sys.argv[1]), ensure_ascii=False, indent=None if len(sys.argv) < 3 else 1))
