@@ -1,0 +1,27 @@
+# Met à jour Le Vestiaire du PCHB (calendrier, résultats, feuilles de match) depuis la FFHB.
+# Le week-end : toutes les heures de 10h à 21h (heure de Paris). En semaine : une fois à 8h.
+# GitHub ne connaît que l'heure UTC : on lance un peu plus souvent et on vérifie l'heure de Paris avant d'appeler l'app.
+name: Mise à jour FFHB
+on:
+  schedule:
+    - cron: "5 8-20 * * 6,0"   # samedi et dimanche
+    - cron: "5 6,7 * * 1-5"    # du lundi au vendredi
+  workflow_dispatch:
+jobs:
+  maj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Appeler l'app
+        run: |
+          H=$(TZ=Europe/Paris date +%-H); J=$(TZ=Europe/Paris date +%u)
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "$J" -ge 6 ]; then [ "$H" -ge 10 ] && [ "$H" -le 21 ] || { echo "Hors créneau ($H h)"; exit 0; }
+            else [ "$H" -eq 8 ] || { echo "Hors créneau ($H h)"; exit 0; }; fi
+          fi
+          for i in 1 2 3; do
+            R=$(curl -s -m 170 -w "\n%{http_code}" https://www.levestiairepchb.fr/cron.php) && C=$(echo "$R" | tail -1) && echo "$R" | head -1
+            [ "$C" = "200" ] && exit 0
+            sleep 30
+          done
+          echo "L'app n'a pas répondu correctement"; exit 1
