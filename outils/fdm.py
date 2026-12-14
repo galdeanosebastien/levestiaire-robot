@@ -77,9 +77,11 @@ def read(url):
     p1 = [e['t'] for e in ev if e['periode'] == 1]
     p2 = [e['t'] for e in ev if e['periode'] == 2]
     off = 0
-    if p1 and p2 and min(p2) < max(p1): off = max(25 * 60, ((max(p1) + 59) // 60) * 60)
+    if p1 and p2 and min(p2) < max(p1): off = ((max(p1) + 59) // 60) * 60
     for e in ev: e['t_match'] = e['t'] + (off if e['periode'] == 2 else 0)
-    return {'teams': teams, 'events': ev, 'mi_temps': off or (25 * 60)}
+    # durée d'une mi-temps : 20 min en U13, 25 ou 30 dans d'autres catégories
+    mi = off or ((min(p2) // 60) * 60 if p2 else 20 * 60)
+    return {'teams': teams, 'events': ev, 'mi_temps': mi}
 
 if __name__ == '__main__':
     print(json.dumps(read(sys.argv[1]), ensure_ascii=False, indent=None if len(sys.argv) < 3 else 1))
