@@ -6,4 +6,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q pdfplumber
-      - run: python outils/fdm.py "${{ github.event.inputs.url }}" 1 | head -c 20000
+      - run: python outils/fdm_debug.py "${{ github.event.inputs.url }}"
