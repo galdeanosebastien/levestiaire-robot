@@ -1,6 +1,7 @@
 # Lit une feuille de match FFHB (PDF) : joueurs (buts, 7 m, tirs, arrêts, avertissements, 2 min, disqualif.) et déroulé du match.
 import io, re, json, sys, urllib.request
 import pdfplumber
+from pypdf import PdfReader
 
 COLS = ['buts', 'sept_m', 'tirs', 'arrets', 'av', 'deux_min', 'dis']
 HEAD = {'Buts': 'buts', '7m': 'sept_m', 'Tirs': 'tirs', 'Arrets': 'arrets', 'Av.': 'av', "2'": 'deux_min', 'Dis': 'dis'}
@@ -15,10 +16,10 @@ def parse_players(page):
     teams, cur, cols = [], None, None
     for ws in lines_of(page):
         txt = ' '.join(w['text'] for w in ws)
-        if txt.startswith('Club recevant') or txt.startswith('Club visiteur'):
-            cur = {'side': 'home' if 'recevant' in txt else 'away', 'players': []}
-            teams.append(cur); continue
-        if cur and 'Licence' in txt and 'Buts' in txt:
+        # le premier tableau est l'équipe qui reçoit, le second l'équipe visiteuse
+        if 'Licence' in txt and 'Buts' in txt:
+            cur = {'side': 'home' if not teams else 'away', 'players': []}
+            teams.append(cur)
             cols = {HEAD[w['text']]: (w['x0'] + w['x1']) / 2 for w in ws if w['text'] in HEAD}
             continue
         if not cur or not cols: continue
@@ -55,7 +56,7 @@ def parse_events(text):
             ev.append(last); continue
         if last is not None and l and not last['action']:
             a = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', l)
-            for k in ('Temps mort', 'Avertissement', 'Disqualification', '2 minutes', '2 Minutes', 'But 7m', 'Tir 7m', 'Arrêt 7m', 'But', 'Tir', 'Arrêt', 'Carton'):
+            for k in ('Temps mort', 'Avertissement', 'Disqualification', '2MN', '2 minutes', 'But 7m', 'Tir 7m', 'Arrêt 7m', 'But', 'Tir', 'Arrêt', 'Carton'):
                 if a.startswith(k):
                     last['action'] = k.lower(); last['joueur'] = a[len(k):].strip(); break
             else:
@@ -66,7 +67,9 @@ def read(url):
     data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40).read()
     with pdfplumber.open(io.BytesIO(data), password='') as pdf:
         teams = parse_players(pdf.pages[0])
-        text = '\n'.join((p.extract_text() or '') for p in pdf.pages[1:])
+    r = PdfReader(io.BytesIO(data))
+    if r.is_encrypted: r.decrypt('')
+    text = '\n'.join((p.extract_text() or '') for p in r.pages[1:])
     ev = parse_events(text)
     # temps depuis le début du match (la 2e période peut repartir de 0)
     p1 = [e['t'] for e in ev if e['periode'] == 1]
