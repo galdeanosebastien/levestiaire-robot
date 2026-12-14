@@ -1,0 +1,9 @@
+name: Essai lecture feuille de match
+on: { workflow_dispatch: { inputs: { url: { description: "URL du PDF", required: true } } } }
+jobs:
+  lire:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q pypdf cryptography
+      - run: python outils/fdm_texte.py "${{ github.event.inputs.url }}"
