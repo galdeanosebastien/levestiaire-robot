@@ -1,0 +1,17 @@
+name: sonde FFHB (temporaire)
+on: workflow_dispatch
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir out
+          B=https://www.ffhandball.fr/competitions/saison-2026-2027-22/departemental/m-13-championnat-departemental-77-32795
+          UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15"
+          for p in poule-193484/journee-1/ poule-193484/classements/ poule-193484/classement/ poule-199400/classements/; do
+            f=out/$(echo $p | tr '/' '_').html
+            curl -sL -A "$UA" -o "$f" -w "$p %{http_code}\n" "$B/$p"
+          done
+          for f in out/*.html; do echo "== $f"; grep -o "smartfire-component name='[^']*'" "$f" | sort | uniq -c; grep -o 'href="[^"]*classement[^"]*"' "$f" | sort -u | head; done
+      - uses: actions/upload-artifact@v4
+        with: { name: pages, path: out }
