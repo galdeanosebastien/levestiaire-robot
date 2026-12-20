@@ -7,10 +7,13 @@ COLS = ['buts', 'sept_m', 'tirs', 'arrets', 'av', 'deux_min', 'dis']
 HEAD = {'Buts': 'buts', '7m': 'sept_m', 'Tirs': 'tirs', 'Arrets': 'arrets', 'Av.': 'av', "2'": 'deux_min', 'Dis': 'dis'}
 
 def lines_of(page):
-    rows = {}
-    for w in page.extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5):
-        rows.setdefault(round(w['top'] / 3), []).append(w)
-    return [sorted(v, key=lambda w: w['x0']) for k, v in sorted(rows.items())]
+    # regroupe les mots par ligne : un mot appartient à la ligne commencée moins de 7 pt plus haut
+    # (sur les anciennes feuilles, le nom du responsable est légèrement décalé sous « Officiel Resp »)
+    rows = []
+    for w in sorted(page.extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5), key=lambda w: w['top']):
+        if rows and w['top'] - rows[-1][0] <= 7: rows[-1][1].append(w)
+        else: rows.append([w['top'], [w]])
+    return [sorted(v, key=lambda w: w['x0']) for t, v in rows]
 
 def parse_players(page):
     teams, cur, cols = [], None, None
@@ -31,10 +34,14 @@ def parse_players(page):
         # encadrement de l'équipe : « Officiel Resp. A NOM Prénom licence » (A = responsable, le coach)
         if head and head[0] == 'Officiel':
             h = [x for x in head[1:] if x not in ('Resp.', 'Resp')]
-            role = h[0] if h and re.fullmatch(r'[A-D]', h[0]) else ''
-            parts = h[1:] if role else h
-            names = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', ' '.join(parts)).strip().split(' ')
+            role = next((x for x in h[:2] if re.fullmatch(r'[A-D]', x)), '')
+            parts = [x for i, x in enumerate(h) if not (i < 2 and x == role)] if role else h
+            full = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', ' '.join(parts)).strip()
+            usage = None
+            if ' - ' in full: full, usage = [x.strip() for x in full.split(' - ', 1)]  # « NOM prénom - NOM D'USAGE »
+            names = full.split(' ')
             nom = ' '.join(x for x in names if x.isupper() or x == '-'); prenom = ' '.join(x for x in names if not x.isupper())
+            if usage and usage.isupper(): nom = usage
             if nom: cur.setdefault('officials', []).append({'role': role, 'nom': nom, 'prenom': prenom})
             continue
         capt = bool(head) and head[0] == 'X'
