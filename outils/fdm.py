@@ -1,4 +1,4 @@
-# Lit une feuille de match FFHB (PDF) : joueurs (buts, 7 m, tirs, arrêts, avertissements, 2 min, disqualif.) et déroulé du match.
+# Lit une feuille de match FFHB (PDF) : joueurs (buts, 7 m, tirs, arrêts, avertissements, 2 min, disqualif.), encadrement (officiels) et déroulé du match.
 import io, re, json, sys, urllib.request
 import pdfplumber
 from pypdf import PdfReader
@@ -28,6 +28,15 @@ def parse_players(page):
         lic = next((i for i, w in enumerate(ws) if re.fullmatch(r'\d{13}', w['text'])), None)
         if lic is None: continue
         head = [w['text'] for w in ws[:lic]]
+        # encadrement de l'équipe : « Officiel Resp. A NOM Prénom licence » (A = responsable, le coach)
+        if head and head[0] == 'Officiel':
+            h = [x for x in head[1:] if x not in ('Resp.', 'Resp')]
+            role = h[0] if h and re.fullmatch(r'[A-D]', h[0]) else ''
+            parts = h[1:] if role else h
+            names = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', ' '.join(parts)).strip().split(' ')
+            nom = ' '.join(x for x in names if x.isupper() or x == '-'); prenom = ' '.join(x for x in names if not x.isupper())
+            if nom: cur.setdefault('officials', []).append({'role': role, 'nom': nom, 'prenom': prenom})
+            continue
         capt = bool(head) and head[0] == 'X'
         if capt: head = head[1:]
         if not head or not head[0].isdigit(): continue
