@@ -30,6 +30,8 @@ for t in todo:
     try:
         data = read(t['url'])
         print(t['url'], 'encadrement :', json.dumps([(x['side'], x.get('officials', [])) for x in data['teams']], ensure_ascii=False), '| lignes :', json.dumps(data.get('off_lines', []), ensure_ascii=False))
+        if not data['events']: print(t['url'], 'déroulé non reconnu (', data.get('pages'), 'pages) :', json.dumps(data.get('ev_lines', []), ensure_ascii=False))
+        print(t['url'], 'tirs lus :', sum(1 for x in data['teams'] for p in x['players'] if p.get('tirs') is not None), '/', sum(len(x['players']) for x in data['teams']))
         r = call(APP + '?fdm=push', {'id': t['id'], 'stamp': t['stamp'], 'data': data})
         print(t['url'], '→', json.dumps(r, ensure_ascii=False))
     except urllib.error.HTTPError as e:

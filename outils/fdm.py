@@ -92,7 +92,9 @@ def read(url):
     for e in ev: e['t_match'] = e['t'] + (off if e['periode'] == 2 else 0)
     # durée d'une mi-temps : 20 min en U13, 25 ou 30 dans d'autres catégories
     mi = off or ((min(p2) // 60) * 60 if p2 else 20 * 60)
-    return {'teams': teams, 'events': ev, 'mi_temps': mi, 'off_lines': off_lines}
+    # aide au diagnostic : début du texte des pages suivantes quand le déroulé n'a pas été reconnu
+    ev_lines = [] if ev else [l for l in text.split('\n') if l.strip()][:40]
+    return {'teams': teams, 'events': ev, 'mi_temps': mi, 'off_lines': off_lines, 'ev_lines': ev_lines, 'pages': len(r.pages)}
 
 if __name__ == '__main__':
     print(json.dumps(read(sys.argv[1]), ensure_ascii=False, indent=None if len(sys.argv) < 3 else 1))
