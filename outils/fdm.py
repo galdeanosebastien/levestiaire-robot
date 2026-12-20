@@ -94,6 +94,9 @@ def read(url):
     with pdfplumber.open(io.BytesIO(data), password='') as pdf:
         teams = parse_players(pdf.pages[0])
         # aide au diagnostic : si l'encadrement n'a pas été trouvé, on garde les lignes qui en parlent
+        ws0 = pdf.pages[0].extract_words(keep_blank_chars=False, use_text_flow=False, x_tolerance=1.5)
+        rt = [w['top'] for w in ws0 if w['text'].startswith('Resp')]
+        resp_words = [[w['text'], round(w['x0']), round(w['top'])] for w in ws0 if any(-14 <= w['top'] - t <= 22 for t in rt)][:80]
         off_lines = [l for l in (pdf.pages[0].extract_text() or '').split('\n') if re.search(r'fficiel|Resp|ntra[iî]n|Respons', l)][:12]
     r = PdfReader(io.BytesIO(data))
     if r.is_encrypted: r.decrypt('')
@@ -109,7 +112,7 @@ def read(url):
     mi = off or ((min(p2) // 60) * 60 if p2 else 20 * 60)
     # aide au diagnostic : début du texte des pages suivantes quand le déroulé n'a pas été reconnu
     ev_lines = [] if ev else [l for l in text.split('\n') if l.strip()][:40]
-    return {'teams': teams, 'events': ev, 'mi_temps': mi, 'off_lines': off_lines, 'ev_lines': ev_lines, 'pages': len(r.pages)}
+    return {'teams': teams, 'events': ev, 'mi_temps': mi, 'off_lines': off_lines, 'resp_words': resp_words, 'ev_lines': ev_lines, 'pages': len(r.pages)}
 
 if __name__ == '__main__':
     print(json.dumps(read(sys.argv[1]), ensure_ascii=False, indent=None if len(sys.argv) < 3 else 1))
