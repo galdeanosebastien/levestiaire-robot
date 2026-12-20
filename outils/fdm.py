@@ -55,19 +55,34 @@ def parse_players(page):
         cur['players'].append({'numero': num, 'nom': nom, 'prenom': prenom, 'capitaine': capt, **stats})
     return teams
 
+ACTIONS = ('Entrée Gardien', 'Sortie Gardien', "Temps Mort d'Equipe", 'Temps mort', 'Temps Mort', 'Avertissement', 'Disqualification', '2MN', '2 minutes', 'But 7m', 'Tir 7m', 'Arrêt 7m', 'But', 'Tir', 'Arrêt', 'Carton')
+
 def parse_events(text):
     ev, period, last = [], 0, None
     lines = [l.strip() for l in text.split('\n')]
     for i, l in enumerate(lines):
         m = re.match(r'PERIODE\s+(\d)', l)
         if m: period = int(m.group(1)); continue
+        # ancien format (2025-26) : tout sur une ligne, « 01:33 00 - 02 But 7m JV N°6 VAUDE nohlan - VAUDE »
+        m = re.match(r'^(\d{1,3}):(\d{2})\s+(\d+)\s*-\s*(\d+)\s+(\S.*)$', l)
+        if m and period:
+            a = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', m.group(5))
+            ev.append({'periode': period, 't': int(m.group(1)) * 60 + int(m.group(2)), 'home': int(m.group(3)), 'away': int(m.group(4)), 'action': '', 'joueur': ''})
+            for k in ACTIONS:
+                if a.startswith(k):
+                    j = re.sub(r'^J[RV]\s+N°\s*\d+\s+', '', a[len(k):].strip())
+                    j = re.sub(r'\s+-\s+.*$', '', j)  # « NOM prénom - NOM D'USAGE »
+                    ev[-1]['action'] = k.lower(); ev[-1]['joueur'] = j.strip(); break
+            else:
+                ev[-1]['action'] = a
+            last = None; continue
         m = re.match(r'^(\d{1,3}):(\d{2})\s+(\d+)\s*-\s*(\d+)$', l)
         if m and period:
             last = {'periode': period, 't': int(m.group(1)) * 60 + int(m.group(2)), 'home': int(m.group(3)), 'away': int(m.group(4)), 'action': '', 'joueur': ''}
             ev.append(last); continue
         if last is not None and l and not last['action']:
             a = re.sub(r'\s*\(N[ée]\.e [^)]*\)', '', l)
-            for k in ('Temps mort', 'Avertissement', 'Disqualification', '2MN', '2 minutes', 'But 7m', 'Tir 7m', 'Arrêt 7m', 'But', 'Tir', 'Arrêt', 'Carton'):
+            for k in ACTIONS:
                 if a.startswith(k):
                     last['action'] = k.lower(); last['joueur'] = a[len(k):].strip(); break
             else:
