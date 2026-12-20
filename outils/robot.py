@@ -29,6 +29,7 @@ print(len(todo), 'feuille(s) de match à lire')
 for t in todo:
     try:
         data = read(t['url'])
+        print(t['url'], 'encadrement :', json.dumps([(x['side'], x.get('officials', [])) for x in data['teams']], ensure_ascii=False), '| lignes :', json.dumps(data.get('off_lines', []), ensure_ascii=False))
         r = call(APP + '?fdm=push', {'id': t['id'], 'stamp': t['stamp'], 'data': data})
         print(t['url'], '→', json.dumps(r, ensure_ascii=False))
     except urllib.error.HTTPError as e:

@@ -78,6 +78,8 @@ def read(url):
     data = urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=40).read()
     with pdfplumber.open(io.BytesIO(data), password='') as pdf:
         teams = parse_players(pdf.pages[0])
+        # aide au diagnostic : si l'encadrement n'a pas été trouvé, on garde les lignes qui en parlent
+        off_lines = [] if any(t.get('officials') for t in teams) else [l for l in (pdf.pages[0].extract_text() or '').split('\n') if re.search(r'fficiel|Resp|ntra[iî]n|Respons', l)][:12]
     r = PdfReader(io.BytesIO(data))
     if r.is_encrypted: r.decrypt('')
     text = '\n'.join((p.extract_text() or '') for p in r.pages[1:])
@@ -90,7 +92,7 @@ def read(url):
     for e in ev: e['t_match'] = e['t'] + (off if e['periode'] == 2 else 0)
     # durée d'une mi-temps : 20 min en U13, 25 ou 30 dans d'autres catégories
     mi = off or ((min(p2) // 60) * 60 if p2 else 20 * 60)
-    return {'teams': teams, 'events': ev, 'mi_temps': mi}
+    return {'teams': teams, 'events': ev, 'mi_temps': mi, 'off_lines': off_lines}
 
 if __name__ == '__main__':
     print(json.dumps(read(sys.argv[1]), ensure_ascii=False, indent=None if len(sys.argv) < 3 else 1))
