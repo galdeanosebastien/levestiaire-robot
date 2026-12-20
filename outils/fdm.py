@@ -94,7 +94,7 @@ def read(url):
     with pdfplumber.open(io.BytesIO(data), password='') as pdf:
         teams = parse_players(pdf.pages[0])
         # aide au diagnostic : si l'encadrement n'a pas été trouvé, on garde les lignes qui en parlent
-        off_lines = [] if any(t.get('officials') for t in teams) else [l for l in (pdf.pages[0].extract_text() or '').split('\n') if re.search(r'fficiel|Resp|ntra[iî]n|Respons', l)][:12]
+        off_lines = [l for l in (pdf.pages[0].extract_text() or '').split('\n') if re.search(r'fficiel|Resp|ntra[iî]n|Respons', l)][:12]
     r = PdfReader(io.BytesIO(data))
     if r.is_encrypted: r.decrypt('')
     text = '\n'.join((p.extract_text() or '') for p in r.pages[1:])
